@@ -78,4 +78,26 @@ public class OrderManager : MonoBehaviour
         TimeRemaining = orderTimeLimit;
         OrderActive = true;
     }
+
+    public float DeliveryRadius => deliveryRadius;
+
+    /// Entrega a distancia (proyectil, HU-10): completa el pedido si el punto de
+    /// aterrizaje cae dentro del radio del destino actual.
+    public bool TryDeliverAt(Vector2 point)
+    {
+        if (!OrderActive || CurrentDestination == null) return false;
+        if (Vector2.Distance(point, CurrentDestination.position) > deliveryRadius) return false;
+
+        OrderActive = false;
+        OnOrderDelivered?.Invoke();
+        return true;
+    }
+
+    /// Penalización por un lanzamiento fallido: descuenta tiempo del pedido en curso.
+    public void ApplyTimePenalty(float seconds)
+    {
+        if (!OrderActive) return;
+        TimeRemaining = Mathf.Max(0.01f, TimeRemaining - seconds);
+        OnTimeUpdated?.Invoke(TimeRemaining);
+    }
 }

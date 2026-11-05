@@ -36,6 +36,13 @@ public class HUDController : MonoBehaviour
     [SerializeField] private CanvasGroup toast;
     [SerializeField] private TMP_Text toastText;
     [SerializeField] private float toastDuration = 1.8f;
+    [SerializeField] private Color goodToastColor = new Color(0.12f, 0.45f, 0.15f);
+    [SerializeField] private Color badToastColor = new Color(0.75f, 0.15f, 0.1f);
+
+    [Header("Lanzamiento del pedido")]
+    [SerializeField] private PackageThrowController throwController;
+    [SerializeField] private CanvasGroup throwPrompt;
+    [SerializeField] private TMP_Text throwPromptText;
 
     [Header("Fin de nivel")]
     [SerializeField] private GameObject endPanel;
@@ -53,6 +60,7 @@ public class HUDController : MonoBehaviour
     {
         if (orderManager == null) orderManager = FindFirstObjectByType<OrderManager>();
         if (levelManager == null) levelManager = FindFirstObjectByType<LevelManager>();
+        if (throwController == null) throwController = FindFirstObjectByType<PackageThrowController>();
 
         if (retryButton != null) retryButton.onClick.AddListener(levelManager.RestartLevel);
         if (menuButton != null) menuButton.onClick.AddListener(levelManager.GoToMainMenu);
@@ -66,6 +74,12 @@ public class HUDController : MonoBehaviour
         levelManager.OnDeliveriesChanged += UpdateDeliveries;
         levelManager.OnLevelCompleted += HandleLevelCompleted;
         levelManager.OnLevelFailed += HandleLevelFailed;
+        if (throwController != null)
+        {
+            throwController.OnThrowAvailableChanged += RefreshThrowPrompt;
+            throwController.OnAimingChanged += RefreshThrowPrompt;
+            throwController.OnThrowResolved += HandleThrowResolved;
+        }
     }
 
     private void OnDisable()
@@ -75,12 +89,19 @@ public class HUDController : MonoBehaviour
         levelManager.OnDeliveriesChanged -= UpdateDeliveries;
         levelManager.OnLevelCompleted -= HandleLevelCompleted;
         levelManager.OnLevelFailed -= HandleLevelFailed;
+        if (throwController != null)
+        {
+            throwController.OnThrowAvailableChanged -= RefreshThrowPrompt;
+            throwController.OnAimingChanged -= RefreshThrowPrompt;
+            throwController.OnThrowResolved -= HandleThrowResolved;
+        }
     }
 
     private void Start()
     {
         if (endPanel != null) endPanel.SetActive(false);
         if (toast != null) toast.alpha = 0f;
+        if (throwPrompt != null) throwPrompt.alpha = 0f;
         if (levelBannerText != null) levelBannerText.text = levelManager.LevelDisplayName;
         if (levelBannerSubtitle != null)
             levelBannerSubtitle.text = $"Entrega {levelManager.DeliveriesToComplete} pedidos antes de que se enfríen";
@@ -163,9 +184,30 @@ public class HUDController : MonoBehaviour
 
     private void HandleDelivered() => ShowToast("¡Pedido entregado!");
 
-    private void ShowToast(string message)
+    private void RefreshThrowPrompt(bool _)
+    {
+        if (throwPrompt == null) return;
+        throwPrompt.alpha = throwController.CanThrow ? 1f : 0f;
+        throwPromptText.text = throwController.IsAiming
+            ? "WASD: apuntar   ·   Suelta <b>E</b> para lanzar"
+            : "Zona de lanzamiento: mantén <b>E</b> para lanzar el pedido";
+    }
+
+    private void HandleThrowResolved(PackageThrowController.ThrowResult result)
+    {
+        string penalty = $"−{throwController.MissPenalty:0} s";
+        switch (result)
+        {
+            case PackageThrowController.ThrowResult.Delivered: ShowToast("¡Entrega aérea!"); break;
+            case PackageThrowController.ThrowResult.WrongAddress: ShowToast($"¡Ese no es el destino! {penalty}", false); break;
+            default: ShowToast($"¡Pedido perdido! {penalty}", false); break;
+        }
+    }
+
+    private void ShowToast(string message, bool good = true)
     {
         if (toast == null) return;
+        toastText.color = good ? goodToastColor : badToastColor;
         toastText.text = message;
         toastTimer = toastDuration;
         toast.alpha = 1f;

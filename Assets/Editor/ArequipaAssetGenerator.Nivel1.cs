@@ -64,6 +64,12 @@ public static partial class ArequipaAssetGenerator
         GenerateAnden(full + "tile_anden.png");
         GeneratePuesto(full + "puesto_mercado_rojo.png", ROJO);
         GeneratePuesto(full + "puesto_mercado_azul.png", AZUL);
+        // Lanzamiento del pedido (integración HU-09/HU-10)
+        GeneratePaquete(full + "paquete_pedido.png");
+        GenerateSombra(full + "sombra.png");
+        GenerateAnillo(full + "mira_lanzamiento.png", BLANCO, true);
+        GenerateAnillo(full + "zona_lanzamiento.png", NARANJA, false);
+        GenerateLineaPunteada(full + "linea_punteada.png");
 
         AssetDatabase.Refresh();
 
@@ -82,6 +88,9 @@ public static partial class ArequipaAssetGenerator
         foreach (var n in new[] { "iglesia_yanahuara", "iglesia_san_francisco", "tile_anden", "puesto_mercado_rojo", "puesto_mercado_azul" })
             ConfigureSprite(n, 16, Vector4.zero);
         CreateTile("tile_anden", Tile.ColliderType.Grid);
+        foreach (var n in new[] { "paquete_pedido", "sombra", "mira_lanzamiento", "zona_lanzamiento" })
+            ConfigureSprite(n, 16, Vector4.zero);
+        ConfigureLineTexture("linea_punteada");
 
         CreateTile("tile_muro_azul", Tile.ColliderType.Grid);
         CreateTile("tile_muro_ocre", Tile.ColliderType.Grid);
@@ -114,6 +123,31 @@ public static partial class ArequipaAssetGenerator
         settings.spriteMeshType = SpriteMeshType.FullRect;
         imp.SetTextureSettings(settings);
         imp.SaveAndReimport();
+    }
+
+    // Textura repetible para la línea punteada de predicción + su material.
+    static void ConfigureLineTexture(string name)
+    {
+        string path = $"{GenFolder}/{name}.png";
+        var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+        imp.textureType = TextureImporterType.Default;
+        imp.filterMode = FilterMode.Point;
+        imp.wrapMode = TextureWrapMode.Repeat;
+        imp.textureCompression = TextureImporterCompression.Uncompressed;
+        imp.mipmapEnabled = false;
+        imp.alphaIsTransparency = true;
+        imp.SaveAndReimport();
+
+        string matPath = "Assets/Art/UI/LineaPrediccion.mat";
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (mat == null)
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Art/UI")) AssetDatabase.CreateFolder("Assets/Art", "UI");
+            mat = new Material(Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            AssetDatabase.CreateAsset(mat, matPath);
+        }
+        mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        EditorUtility.SetDirty(mat);
     }
 
     static void CreateTile(string name, Tile.ColliderType collider)
@@ -601,6 +635,69 @@ public static partial class ArequipaAssetGenerator
             FillRect(px, x, 13, x, 23, (x / 4) % 2 == 0 ? toldo : BLANCO, W, H);
         for (int x = 0; x < W; x += 4) Px(px, x + 2, 12, (x / 4) % 2 == 0 ? toldo : BLANCO, W, H);
         Outline(px, NEGRO, W, H);
+        tex.SetPixels32(px);
+        Save(tex, path);
+    }
+
+    // ── LANZAMIENTO DEL PEDIDO ───────────────────────────────────────────
+
+    // Bolsa de delivery con el logo de una olla (picantería).
+    static void GeneratePaquete(string path)
+    {
+        int S = 16;
+        var tex = NewTex(S);
+        var px = tex.GetPixels32();
+        FillRect(px, 3, 1, 12, 10, ROJO, S);
+        FillRect(px, 3, 9, 12, 10, TERRACOTA_O, S);
+        FillRect(px, 5, 11, 6, 13, OCRE_O, S); FillRect(px, 9, 11, 10, 13, OCRE_O, S);
+        FillRect(px, 6, 13, 9, 13, OCRE_O, S);
+        FillRect(px, 6, 4, 9, 6, BLANCO, S);
+        FillRect(px, 5, 6, 10, 6, BLANCO, S);
+        Outline(px, NEGRO, S);
+        tex.SetPixels32(px);
+        Save(tex, path);
+    }
+
+    static void GenerateSombra(string path)
+    {
+        int S = 16;
+        var tex = NewTex(S);
+        var px = tex.GetPixels32();
+        FillEllipse(px, 7, 7, 6, 3, new Color32(0, 0, 0, 110), S);
+        tex.SetPixels32(px);
+        Save(tex, path);
+    }
+
+    // Anillo de 3 u de diámetro (radio de entrega 1.5). Punteado para la zona; con cruz para la mira.
+    static void GenerateAnillo(string path, Color32 c, bool cross)
+    {
+        int S = 48;
+        var tex = NewTex(S);
+        var px = tex.GetPixels32();
+        for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++)
+        {
+            float d = Mathf.Sqrt((x - 23.5f) * (x - 23.5f) + (y - 23.5f) * (y - 23.5f));
+            if (d > 23f || d < 20f) continue;
+            float ang = Mathf.Atan2(y - 23.5f, x - 23.5f) * Mathf.Rad2Deg + 180f;
+            if (!cross && ((int)(ang / 15f)) % 2 == 1) continue;
+            px[y * S + x] = c;
+        }
+        if (cross)
+        {
+            FillRect(px, 22, 14, 25, 33, c, S);
+            FillRect(px, 14, 22, 33, 25, c, S);
+        }
+        else FillCircle(px, 23, 23, 3, c, S);
+        tex.SetPixels32(px);
+        Save(tex, path);
+    }
+
+    static void GenerateLineaPunteada(string path)
+    {
+        var tex = NewTex(8, 4);
+        var px = tex.GetPixels32();
+        FillRect(px, 0, 0, 4, 3, BLANCO, 8, 4);
         tex.SetPixels32(px);
         Save(tex, path);
     }
