@@ -92,7 +92,7 @@ public static class ArequipaLevelBuilder
     [MenuItem("Arequipa/Construir Nivel 3 (San Camilo)")]
     public static void BuildNivel3()
     {
-        var m = new Map(62, 48, 2028);
+        var m = new Map(MarketWidth, MarketHeight, 2028);
 
         m.Mark('R', 0, 61, 22, 24);   // Calle San Juan de Dios (avenida)
         m.Mark('R', 0, 61, 9, 10);    // Calle Zela
@@ -150,10 +150,90 @@ public static class ArequipaLevelBuilder
                 m.P(3, 23), m.P(16, 23), m.P(27.5f, 23), m.P(39.5f, 23), m.P(51, 23), m.P(60, 23) }),
             launch: (m.P(45.5f, 41), m.P(54.4f, 41.8f), "Lanzamiento_01_CallePeru", "Objetivo_01_PuestosSanCamilo"));
 
+        PlaceMarketPedestrianFlock(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+        ArequipaAiSetup.PlaceMarketCourier(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
         m.Finish(levelName: "Nivel 3 · Mercado San Camilo", deliveries: 5, timeLimit: 30f, nextScene: "");
     }
 
     // ─────────────────────────────────────────────────────────────────────
+
+    const int MarketWidth = 62, MarketHeight = 48;
+
+    public static GameObject PlaceMarketPedestrianFlock(UnityEngine.SceneManagement.Scene scene)
+    {
+        if (!scene.isLoaded || scene.name != "Nivel3" && scene.path != "")
+            throw new System.ArgumentException("El grupo de peatones pertenece a Nivel3.", nameof(scene));
+
+        var gameplay = System.Array.Find(scene.GetRootGameObjects(), root => root.name == "--- Gameplay ---");
+        var pedestrians = gameplay != null ? gameplay.transform.Find("Peatones") : null;
+        if (pedestrians == null)
+            throw new System.InvalidOperationException("Falta la jerarquía de peatones de Nivel3.");
+
+        var existing = pedestrians.Find("GrupoPeatonalMercado");
+        if (existing != null)
+            return existing.gameObject;
+
+        var members = new Rigidbody2D[3];
+        var wanderers = new WanderAgent[3];
+        var names = new[] { "Peaton_5", "Peaton_6", "Peaton_9" };
+        int obstacleMask = LayerMask.GetMask("Obstaculo");
+        if (obstacleMask == 0)
+            throw new System.InvalidOperationException("Falta la capa Obstaculo.");
+
+        for (int i = 0; i < names.Length; i++)
+        {
+            var pedestrian = pedestrians.Find(names[i]);
+            if (pedestrian == null || !pedestrian.TryGetComponent(out members[i])
+                || !pedestrian.TryGetComponent(out wanderers[i]))
+                throw new System.InvalidOperationException("Faltan los componentes de " + names[i] + ".");
+        }
+
+        var group = new GameObject("GrupoPeatonalMercado");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(group, scene);
+        Undo.RegisterCreatedObjectUndo(group, "Configurar grupo peatonal");
+        group.transform.SetParent(pedestrians, false);
+        var corners = new[] {
+            new Vector2(55.9f, 40.2f), new Vector2(57.6f, 40.2f),
+            new Vector2(57.6f, 43.4f), new Vector2(55.9f, 43.4f)
+        };
+        var waypoints = new Transform[corners.Length];
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var point = new GameObject("WP_" + (i + 1).ToString("00"));
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(point, scene);
+            point.transform.SetParent(group.transform, false);
+            point.transform.position = Map.ToWorld(corners[i].x, corners[i].y, MarketWidth, MarketHeight);
+            waypoints[i] = point.transform;
+        }
+
+        var route = new SerializedObject(group.AddComponent<WaypointRouteGizmo>());
+        route.FindProperty("mode").enumValueIndex = (int)WaypointRouteGizmo.RouteMode.Ciclica;
+        route.ApplyModifiedPropertiesWithoutUndo();
+
+        var flock = new SerializedObject(group.AddComponent<PedestrianFlock>());
+        var memberProperty = flock.FindProperty("members");
+        var waypointProperty = flock.FindProperty("waypoints");
+        memberProperty.arraySize = members.Length;
+        waypointProperty.arraySize = waypoints.Length;
+        for (int i = 0; i < members.Length; i++)
+        {
+            Undo.RecordObjects(new Object[] { members[i].transform, wanderers[i] }, "Configurar grupo peatonal");
+            members[i].transform.position = Map.ToWorld(55.9f + i * 0.8f, 40.9f, MarketWidth, MarketHeight);
+            wanderers[i].enabled = false;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(members[i].transform);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(wanderers[i]);
+            memberProperty.GetArrayElementAtIndex(i).objectReferenceValue = members[i];
+        }
+        for (int i = 0; i < waypoints.Length; i++)
+            waypointProperty.GetArrayElementAtIndex(i).objectReferenceValue = waypoints[i];
+
+        flock.FindProperty("areaMin").vector2Value = Map.ToWorld(55.35f, 43.85f, MarketWidth, MarketHeight);
+        flock.FindProperty("areaMax").vector2Value = Map.ToWorld(57.75f, 39.7f, MarketWidth, MarketHeight);
+        flock.FindProperty("obstacles").intValue = obstacleMask;
+        flock.ApplyModifiedPropertiesWithoutUndo();
+        EditorSceneManager.MarkSceneDirty(scene);
+        return group;
+    }
 
     class Block
     {
@@ -201,7 +281,9 @@ public static class ArequipaLevelBuilder
         static Sprite Spr(string n) => AssetDatabase.LoadAssetAtPath<Sprite>(Gen + n + ".png");
 
         public Vector3Int Cell(int c, int r) => new Vector3Int(c - W / 2, H / 2 - 1 - r, 0);
-        public Vector3 P(float c, float r) => new Vector3(c - W / 2 + 0.5f, H / 2 - 1 - r + 0.5f, 0);
+        public Vector3 P(float c, float r) => ToWorld(c, r, W, H);
+        public static Vector3 ToWorld(float c, float r, int width, int height) =>
+            new Vector3(c - width / 2 + 0.5f, height / 2 - 1 - r + 0.5f, 0);
         bool In(int c, int r) => c >= 0 && c < W && r >= 0 && r < H;
         bool Road(int c, int r) => !In(c, r) || T[c, r] == 'R' || T[c, r] == 'P';
         bool Water(int c, int r) => !In(c, r) || T[c, r] == 'W';
