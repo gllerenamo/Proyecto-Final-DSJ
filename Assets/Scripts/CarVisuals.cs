@@ -1,36 +1,32 @@
 using UnityEngine;
 
 /// <summary>
-/// Rota suavemente el sprite del auto hacia la dirección en la que se desplaza.
-/// No afecta la posición física ni las colisiones de Rigidbody2D.
+/// Orienta el sprite según el movimiento en ocho direcciones.
 /// </summary>
+[RequireComponent(typeof(PlayerController))]
 public class CarVisuals : MonoBehaviour
 {
-    [Header("Configuración de rotación")]
-    [SerializeField] private float rotationSpeed = 12f;
-    [SerializeField] private Transform visualTransform;
+    [SerializeField] private SpriteRenderer carSprite;
 
     private PlayerController playerController;
-    private float targetAngle = 0f;
 
     private void Awake()
     {
         playerController = GetComponent<PlayerController>();
-        if (visualTransform == null) visualTransform = transform;
     }
 
-    private void Update()
+    private void LateUpdate()
     {
-        Vector2 velocity = playerController != null ? playerController.CurrentVelocity : Vector2.zero;
+        Vector2 velocity = playerController.CurrentVelocity;
+        if (velocity == Vector2.zero)
+            return;
 
-        if (velocity.sqrMagnitude > 0.05f)
-        {
-            // Calcula ángulo hacia donde se mueve el auto (0 = derecha, 90 = arriba, 180 = izquierda, -90 = abajo)
-            targetAngle = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
-        }
-
-        // Suaviza la rotación visual
-        Quaternion targetRotation = Quaternion.Euler(0f, 0f, targetAngle);
-        visualTransform.rotation = Quaternion.Lerp(visualTransform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+        bool facesLeft = velocity.x < 0f;
+        // Al reflejar el sprite, su frente pasa de +X a -X. La inclinación
+        // se calcula desde ese frente para mantener las llantas debajo del techo.
+        float verticalTilt = facesLeft ? -velocity.y : velocity.y;
+        float angle = Mathf.Atan2(verticalTilt, Mathf.Abs(velocity.x)) * Mathf.Rad2Deg;
+        carSprite.flipX = facesLeft;
+        carSprite.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
     }
 }

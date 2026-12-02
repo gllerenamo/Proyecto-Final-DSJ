@@ -44516,15 +44516,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2151389881350829991, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
       propertyPath: m_LocalRotation.x
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2151389881350829991, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2151389881350829991, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2151389881350829991, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -44541,6 +44541,26 @@ PrefabInstance:
     - target: {fileID: 6794598322346732543, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
       propertyPath: m_Name
       value: Player_Car
+      objectReference: {fileID: 0}
+    - target: {fileID: 6902637334316231292, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6902637334316231292, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6902637334316231292, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6902637334316231292, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6902637334316231292, guid: 355ba30ca0bbfe241a42c49102e8819f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
