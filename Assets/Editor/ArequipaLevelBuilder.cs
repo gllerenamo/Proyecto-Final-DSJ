@@ -158,10 +158,11 @@ public static class ArequipaLevelBuilder
     // ─────────────────────────────────────────────────────────────────────
 
     const int MarketWidth = 62, MarketHeight = 48;
+    const string MarketFlockUndo = "Configurar grupo peatonal";
 
     public static GameObject PlaceMarketPedestrianFlock(UnityEngine.SceneManagement.Scene scene)
     {
-        if (!scene.isLoaded || scene.name != "Nivel3" && scene.path != "")
+        if (!scene.isLoaded || (scene.name != "Nivel3" && !string.IsNullOrEmpty(scene.path)))
             throw new System.ArgumentException("El grupo de peatones pertenece a Nivel3.", nameof(scene));
 
         var gameplay = System.Array.Find(scene.GetRootGameObjects(), root => root.name == "--- Gameplay ---");
@@ -169,13 +170,9 @@ public static class ArequipaLevelBuilder
         if (pedestrians == null)
             throw new System.InvalidOperationException("Falta la jerarquía de peatones de Nivel3.");
 
-        var existing = pedestrians.Find("GrupoPeatonalMercado");
-        if (existing != null)
-            return existing.gameObject;
-
-        var members = new Rigidbody2D[3];
-        var wanderers = new WanderAgent[3];
         var names = new[] { "Peaton_5", "Peaton_6", "Peaton_9" };
+        var members = new Rigidbody2D[names.Length];
+        var wanderers = new WanderAgent[names.Length];
         int obstacleMask = LayerMask.GetMask("Obstaculo");
         if (obstacleMask == 0)
             throw new System.InvalidOperationException("Falta la capa Obstaculo.");
@@ -188,51 +185,62 @@ public static class ArequipaLevelBuilder
                 throw new System.InvalidOperationException("Faltan los componentes de " + names[i] + ".");
         }
 
-        var group = new GameObject("GrupoPeatonalMercado");
-        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(group, scene);
-        Undo.RegisterCreatedObjectUndo(group, "Configurar grupo peatonal");
-        group.transform.SetParent(pedestrians, false);
+        var group = GetOrCreateMarketChild(pedestrians, "GrupoPeatonalMercado");
         var corners = new[] {
-            new Vector2(55.9f, 40.2f), new Vector2(57.6f, 40.2f),
-            new Vector2(57.6f, 43.4f), new Vector2(55.9f, 43.4f)
+            new Vector2(55.9f, 40.2f), new Vector2(57.35f, 40.2f),
+            new Vector2(57.35f, 43.4f), new Vector2(55.9f, 43.4f)
         };
-        var waypoints = new Transform[corners.Length];
         for (int i = 0; i < corners.Length; i++)
         {
-            var point = new GameObject("WP_" + (i + 1).ToString("00"));
-            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(point, scene);
-            point.transform.SetParent(group.transform, false);
-            point.transform.position = Map.ToWorld(corners[i].x, corners[i].y, MarketWidth, MarketHeight);
-            waypoints[i] = point.transform;
+            var point = GetOrCreateMarketChild(group, "WP_" + (i + 1).ToString("00"));
+            Undo.RecordObject(point, MarketFlockUndo);
+            point.SetSiblingIndex(i);
+            point.position = Map.ToWorld(corners[i].x, corners[i].y, MarketWidth, MarketHeight);
         }
 
-        var route = new SerializedObject(group.AddComponent<WaypointRouteGizmo>());
-        route.FindProperty("mode").enumValueIndex = (int)WaypointRouteGizmo.RouteMode.Ciclica;
-        route.ApplyModifiedPropertiesWithoutUndo();
+        if (!group.TryGetComponent<WaypointRouteGizmo>(out var route))
+            route = Undo.AddComponent<WaypointRouteGizmo>(group.gameObject);
+        var routeSettings = new SerializedObject(route);
+        routeSettings.FindProperty("mode").enumValueIndex = (int)WaypointRouteGizmo.RouteMode.Ciclica;
+        routeSettings.ApplyModifiedProperties();
 
-        var flock = new SerializedObject(group.AddComponent<PedestrianFlock>());
+        if (!group.TryGetComponent<PedestrianFlock>(out var controller))
+            controller = Undo.AddComponent<PedestrianFlock>(group.gameObject);
+        Undo.RecordObject(controller, MarketFlockUndo);
+        controller.enabled = true;
+        var flock = new SerializedObject(controller);
         var memberProperty = flock.FindProperty("members");
-        var waypointProperty = flock.FindProperty("waypoints");
         memberProperty.arraySize = members.Length;
-        waypointProperty.arraySize = waypoints.Length;
+        var spawns = new[] { new Vector2(55.9f, 40.9f), new Vector2(56.7f, 40.9f), new Vector2(57.35f, 41.7f) };
         for (int i = 0; i < members.Length; i++)
         {
-            Undo.RecordObjects(new Object[] { members[i].transform, wanderers[i] }, "Configurar grupo peatonal");
-            members[i].transform.position = Map.ToWorld(55.9f + i * 0.8f, 40.9f, MarketWidth, MarketHeight);
+            Undo.RecordObjects(new Object[] { members[i].transform, wanderers[i] }, MarketFlockUndo);
+            members[i].transform.position = Map.ToWorld(spawns[i].x, spawns[i].y, MarketWidth, MarketHeight);
             wanderers[i].enabled = false;
             PrefabUtility.RecordPrefabInstancePropertyModifications(members[i].transform);
             PrefabUtility.RecordPrefabInstancePropertyModifications(wanderers[i]);
             memberProperty.GetArrayElementAtIndex(i).objectReferenceValue = members[i];
         }
-        for (int i = 0; i < waypoints.Length; i++)
-            waypointProperty.GetArrayElementAtIndex(i).objectReferenceValue = waypoints[i];
-
+        flock.FindProperty("route").objectReferenceValue = route;
+        flock.FindProperty("waypoints").ClearArray();
         flock.FindProperty("areaMin").vector2Value = Map.ToWorld(55.35f, 43.85f, MarketWidth, MarketHeight);
         flock.FindProperty("areaMax").vector2Value = Map.ToWorld(57.75f, 39.7f, MarketWidth, MarketHeight);
         flock.FindProperty("obstacles").intValue = obstacleMask;
-        flock.ApplyModifiedPropertiesWithoutUndo();
+        flock.ApplyModifiedProperties();
         EditorSceneManager.MarkSceneDirty(scene);
-        return group;
+        return group.gameObject;
+    }
+
+    private static Transform GetOrCreateMarketChild(Transform parent, string name)
+    {
+        var existing = parent.Find(name);
+        if (existing != null) return existing;
+
+        var child = new GameObject(name);
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(child, parent.gameObject.scene);
+        Undo.RegisterCreatedObjectUndo(child, MarketFlockUndo);
+        Undo.SetTransformParent(child.transform, parent, MarketFlockUndo);
+        return child.transform;
     }
 
     class Block

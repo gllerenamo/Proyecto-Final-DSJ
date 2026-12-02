@@ -16,6 +16,8 @@ public class OrderManager : MonoBehaviour
     [SerializeField] private float deliveryRadius = 1f;
     [SerializeField] private Transform player;
 
+    private Transform demoDestination;
+
     public Transform CurrentDestination { get; private set; }
     public float TimeRemaining { get; private set; }
     public bool OrderActive { get; private set; }
@@ -61,20 +63,30 @@ public class OrderManager : MonoBehaviour
         }
     }
 
+    public void ConfigureDemo(Transform destination, float timeLimit)
+    {
+        demoDestination = destination;
+        orderTimeLimit = timeLimit;
+    }
+
     public void GenerateNewOrder()
     {
-        if (possibleDestinations == null || possibleDestinations.Length == 0)
+        if (demoDestination != null) CurrentDestination = demoDestination;
+        else
         {
-            Debug.LogWarning("OrderManager: no hay destinos asignados. Gabriel debe llenar 'possibleDestinations' con los puntos de entrega del mapa.");
-            return;
+            if (possibleDestinations == null || possibleDestinations.Length == 0)
+            {
+                Debug.LogWarning("OrderManager: no hay destinos asignados.");
+                return;
+            }
+
+            // Evita repetir el destino recién entregado mientras el jugador sigue dentro del radio.
+            int index = UnityEngine.Random.Range(0, possibleDestinations.Length);
+            if (possibleDestinations.Length > 1 && possibleDestinations[index] == CurrentDestination)
+                index = (index + UnityEngine.Random.Range(1, possibleDestinations.Length)) % possibleDestinations.Length;
+            CurrentDestination = possibleDestinations[index];
         }
 
-        // Evita repetir el destino recién entregado: el jugador sigue dentro del radio
-        // y el nuevo pedido se completaría al instante.
-        int index = UnityEngine.Random.Range(0, possibleDestinations.Length);
-        if (possibleDestinations.Length > 1 && possibleDestinations[index] == CurrentDestination)
-            index = (index + UnityEngine.Random.Range(1, possibleDestinations.Length)) % possibleDestinations.Length;
-        CurrentDestination = possibleDestinations[index];
         TimeRemaining = orderTimeLimit;
         OrderActive = true;
     }

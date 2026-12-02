@@ -5,7 +5,8 @@ public sealed class PedestrianFlock : MonoBehaviour
 {
     [Header("Grupo y ruta")]
     [SerializeField] private Rigidbody2D[] members;
-    [SerializeField] private Transform[] waypoints;
+    [SerializeField] private WaypointRouteGizmo route;
+    [SerializeField, HideInInspector] private Transform[] waypoints;
     [SerializeField] private Vector2 areaMin;
     [SerializeField] private Vector2 areaMax;
     [SerializeField] private LayerMask obstacles;
@@ -30,12 +31,25 @@ public sealed class PedestrianFlock : MonoBehaviour
     private float[] bodyRadii;
     private Vector2 guidePosition;
     private int nextWaypoint;
+    private int routeDirection = 1;
+    private WaypointRouteGizmo.RouteMode routeMode = WaypointRouteGizmo.RouteMode.Ciclica;
 
     private void Awake()
     {
-        if (members == null || members.Length == 0 || waypoints == null || waypoints.Length < 2
-            || System.Array.Exists(waypoints, point => point == null))
+        if (route != null)
         {
+            Transform routeRoot = route.transform;
+            waypoints = new Transform[routeRoot.childCount];
+            for (int i = 0; i < waypoints.Length; i++)
+                waypoints[i] = routeRoot.GetChild(i);
+            routeMode = route.Mode;
+        }
+
+        if (members == null || members.Length == 0 || waypoints == null || waypoints.Length < 2
+            || System.Array.Exists(waypoints, point => point == null)
+            || areaMin.x >= areaMax.x || areaMin.y >= areaMax.y)
+        {
+            Debug.LogWarning("PedestrianFlock: revisa los peatones, la ruta y los límites en " + name, this);
             enabled = false;
             return;
         }
@@ -75,22 +89,46 @@ public sealed class PedestrianFlock : MonoBehaviour
         if (activeCount == 0) return;
 
         float dt = Time.fixedDeltaTime;
-        if ((center / activeCount - guidePosition).sqrMagnitude <= maxGuideLead * maxGuideLead)
-        {
-            Vector2 waypoint = waypoints[nextWaypoint].position;
-            guidePosition = Vector2.MoveTowards(guidePosition, waypoint, guideSpeed * dt);
-            if (guidePosition == waypoint)
-                nextWaypoint = (nextWaypoint + 1) % waypoints.Length;
-        }
+        AdvanceGuide(center / activeCount, dt);
 
         for (int i = 0; i < members.Length; i++)
         {
             if (!walking[i]) continue;
 
             Vector2 velocity = Vector2.ClampMagnitude(ComputeVelocity(i), maxSpeed);
-            velocity = KeepInside(positions[i], velocity, dt);
+            velocity = KeepInside(i, velocity, dt);
             velocity = AvoidObstacle(i, velocity);
-            members[i].linearVelocity = KeepInside(positions[i], velocity, dt);
+            velocity = KeepInside(i, velocity, dt);
+            var body = members[i];
+            body.linearVelocity = velocity;
+            if (velocity.sqrMagnitude > 0.01f)
+                body.rotation = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg;
+        }
+    }
+
+    private void AdvanceGuide(Vector2 center, float dt)
+    {
+        Vector2 waypoint = waypoints[nextWaypoint].position;
+        Vector2 nextPosition = Vector2.MoveTowards(guidePosition, waypoint, guideSpeed * dt);
+        float leadLimitSquared = Mathf.Max(maxGuideLead * maxGuideLead, (center - guidePosition).sqrMagnitude);
+        if ((center - nextPosition).sqrMagnitude > leadLimitSquared) return;
+
+        guidePosition = nextPosition;
+        if (guidePosition != waypoint) return;
+
+        switch (routeMode)
+        {
+            case WaypointRouteGizmo.RouteMode.Ciclica:
+                nextWaypoint = (nextWaypoint + 1) % waypoints.Length;
+                break;
+            case WaypointRouteGizmo.RouteMode.IdaVuelta:
+                if (nextWaypoint == waypoints.Length - 1) routeDirection = -1;
+                else if (nextWaypoint == 0) routeDirection = 1;
+                nextWaypoint += routeDirection;
+                break;
+            default:
+                nextWaypoint = Mathf.Min(nextWaypoint + 1, waypoints.Length - 1);
+                break;
         }
     }
 
@@ -154,9 +192,11 @@ public sealed class PedestrianFlock : MonoBehaviour
         return Vector2.Lerp(tangent * speed * 0.6f, velocity, Mathf.Clamp01(hit.distance / ObstacleLookAhead));
     }
 
-    private Vector2 KeepInside(Vector2 position, Vector2 velocity, float dt)
+    private Vector2 KeepInside(int index, Vector2 velocity, float dt)
     {
-        Vector2 margin = Vector2.Min((areaMax - areaMin) * 0.25f, Vector2.one * EdgeClearance);
+        Vector2 position = positions[index];
+        float clearance = Mathf.Max(EdgeClearance, bodyRadii[index]);
+        Vector2 margin = Vector2.Min((areaMax - areaMin) * 0.5f, Vector2.one * clearance);
         Vector2 min = areaMin + margin;
         Vector2 max = areaMax - margin;
         // Si otro cuerpo empuja al peatón fuera del área, permitir que vuelva sin teletransportarlo.

@@ -102,9 +102,17 @@ public class HUDController : MonoBehaviour
         if (endPanel != null) endPanel.SetActive(false);
         if (toast != null) toast.alpha = 0f;
         if (throwPrompt != null) throwPrompt.alpha = 0f;
-        if (levelBannerText != null) levelBannerText.text = levelManager.LevelDisplayName;
+        if (levelBannerText != null)
+            levelBannerText.text = levelManager.IsDemo ? $"DEMO · {levelManager.LevelDisplayName}" : levelManager.LevelDisplayName;
         if (levelBannerSubtitle != null)
-            levelBannerSubtitle.text = $"Entrega {levelManager.DeliveriesToComplete} pedidos antes de que se enfríen";
+            levelBannerSubtitle.text = levelManager.IsDemo
+                ? levelManager.DemoHint
+                : $"Entrega {levelManager.DeliveriesToComplete} pedidos antes de que se enfríen";
+        if (levelManager.IsDemo && controlsHint != null)
+        {
+            var text = controlsHint.GetComponentInChildren<TMP_Text>();
+            if (text != null) text.text = "WASD: conducir   ·   R: repetir demo   ·   Esc: menú";
+        }
         UpdateDeliveries(levelManager.DeliveriesDone, levelManager.DeliveriesToComplete);
         UpdateTimer(orderManager.TimeRemaining);
     }
@@ -116,7 +124,7 @@ public class HUDController : MonoBehaviour
         float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
         elapsed += dt;
 
-        if (levelBanner != null) levelBanner.alpha = FadeOut(elapsed, bannerDuration);
+        if (levelBanner != null) levelBanner.alpha = FadeOut(elapsed, levelManager.IsDemo ? 5f : bannerDuration);
         if (controlsHint != null) controlsHint.alpha = FadeOut(elapsed, hintDuration);
 
         if (toast != null && toastTimer > 0f)
